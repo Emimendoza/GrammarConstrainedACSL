@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "acsl-study"
+version = "0.1.0"
+description = "Conservative, auditable CASP dataset preparation"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+data = ["pyarrow==26.0.1"]
+test = ["pytest==9.2.0"]
+proof = ["z3-solver==4.13.3.0"]
+
+[project.scripts]
+acsl-study = "acsl_study.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+acsl_study = ["resources/*.tar.xz"]

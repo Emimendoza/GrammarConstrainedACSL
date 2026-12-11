@@ -1,0 +1,19 @@
+{
+  "tests/spec/_Bool.i": {"accepted_by_framac": [18]},
+  "tests/spec/abrupt.i": {"accepted_by_framac": [27], "statement_control": [43]},
+  "tests/spec/acsl_basic_allocator.c": {"accepted_by_framac": [63, 97]},
+  "tests/spec/allocates.i": {"accepted_by_framac": [2, 9, 17]},
+  "tests/spec/assignable_location.i": {"context_invalid": [50]},
+  "tests/spec/behavior_names.c": {"context_invalid": [1, 13, 31]},
+  "tests/spec/behaviors_decl_def.c": {"accepted_by_framac": [2, 6, 13]},
+  "tests/spec/bsearch.c": {"accepted_by_framac": [16]},
+  "tests/spec/complete_behaviors.c": {"accepted_by_framac": [5]},
+  "tests/spec/float-acsl.i": {"accepted_by_framac": [5, 17, 28, 39]},
+  "tests/spec/max.c": {"accepted_by_framac": [16]},
+  "tests/spec/multi_behavior.c": {"accepted_by_framac": [3]},
+  "tests/spec/pointer_comparable.c": {"accepted_by_framac": [1]},
+  "tests/spec/regions.c": {"accepted_by_framac": [2, 9], "line_comment_control": [22]},
+  "tests/spec/returns.i": {"accepted_by_framac": [1, 10]},
+  "tests/spec/separated.c": {"accepted_by_framac": [1]},
+  "tests/spec/terminates.c": {"accepted_by_framac": [1]}
+}

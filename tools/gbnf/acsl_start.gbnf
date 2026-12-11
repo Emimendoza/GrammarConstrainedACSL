@@ -1,0 +1,308 @@
+# Same as acsl.gbnf with the leading "/*@" removed, so that the model can start generating it and not do thinking
+
+root ::= body "*/"
+body ::= ws annotation? tail-comment?
+annotation ::= contract | loop-annotation | assertion | general-invariant | global-declaration+ | ghost
+
+# Function/statement contracts. Frama-C checks which clauses apply.
+contract ::= (
+    behavior-prefix? requires-clause* terminates-clause? decreases-clause? contract-clause*
+    behavior* completeness*
+)
+contract-clause ::= (
+    assigns-clause | ensures-clause | allocation-clause | exits-clause | ( "breaks" | "continues" |
+    "returns" ) ws expr semi
+)
+requires-clause ::= clause-kind? "requires" (gap expr | lparen expr rparen) semi
+terminates-clause ::= "terminates" ws expr semi
+decreases-clause ::= "decreases" ws expr ("for" ws ident)? semi
+clause-kind ::= ("check" | "admit") ws
+ensures-clause ::= clause-kind? "ensures" ws expr semi
+assigns-clause ::= (
+    "assigns" ws (nothing | expr-list ( "\\from" ws (nothing | expr-list) (equals expr)?)?) semi
+)
+allocation-clause ::= ("allocates" | "frees") ws locations semi
+exits-clause ::= "exits" ws expr semi
+locations ::= nothing | expr-list
+nothing ::= "\\nothing" ws
+behavior ::= "behavior" gap id colon assumes-clause* requires-clause* contract-clause*
+assumes-clause ::= "assumes" ws expr semi
+completeness ::= ("complete" | "disjoint") ws "behaviors" (ws id-list)? ws semi
+
+# Assertions, statement contracts and loop annotations.
+behavior-prefix ::= "for" ws id-list colon
+assertion ::= behavior-prefix? ("assert" | "check" | "admit") ws expr semi
+general-invariant ::= clause-kind? "invariant" ws expr semi
+loop-annotation ::= (
+    loop-clause+ loop-behavior* loop-variant? | loop-behavior+ loop-variant? | loop-variant
+)
+loop-clause ::= (
+    clause-kind? "loop" ws "invariant" ws expr semi | "loop" ws "assigns" ws locations ( "\\from"
+    ws locations (equals expr)?)? semi | "loop" ws ( "allocates" | "frees" ) ws locations semi
+)
+loop-behavior ::= behavior-prefix loop-clause+
+loop-variant ::= "loop" ws "variant" ws expr ("for" ws ident)? semi
+
+# Logic declarations, algebraic data types, modules, invariants and models.
+global-declaration ::= (
+    logic-declaration | predicate-declaration | lemma | axiom | inductive | axiomatic |
+    type-declaration | module | import | data-invariant | model | volatile
+)
+logic-declaration ::= "logic" gap typed-poly-id parameters? reads-clause? (equals expr)? semi
+predicate-declaration ::= "predicate" ws poly-id parameters? reads-clause? (equals expr)? semi
+reads-clause ::= "reads" ws locations
+lemma ::= clause-kind? "lemma" ws poly-id colon expr semi
+axiom ::= "axiom" ws poly-id colon expr semi
+inductive ::= "inductive" ws poly-id parameters? lbrace inductive-case* rbrace
+inductive-case ::= "case" ws poly-id colon expr semi
+axiomatic ::= "axiomatic" ws id lbrace global-declaration* rbrace
+module ::= "module" ws qualified-id lbrace global-declaration* rbrace
+import ::= "import" ws qualified-id ("\\as" ws id)? semi
+type-declaration ::= "type" ws id type-arguments? (equals type-definition)? semi
+type-definition ::= record-type | function-type | product-type | sum-type | type-expr
+record-type ::= lbrace typed-id (semi typed-id)* semi? rbrace
+function-type ::= lparen type-list? rparen arrow type-expr
+product-type ::= lparen type-expr comma type-expr (comma type-expr)* rparen
+sum-type ::= bar? constructor (bar constructor)*
+constructor ::= qualified-id (lparen type-list rparen)?
+data-invariant ::= (
+    (( "weak" | "strong" ) ws)? ( "global" ws "invariant" ws id colon expr semi | "type" ws
+    "invariant" ws id lparen typed-id rparen equals expr semi)
+)
+model ::= "model" ws (typed-id (equals expr)? semi | type-expr lbrace typed-id semi? rbrace semi)
+volatile ::= "volatile" ws locations ("reads" ws ident)? ("writes" ws ident)? semi
+parameters ::= lparen parameter-list? rparen
+parameter-list ::= parameter (comma parameter)*
+parameter ::= typed-id
+typed-id ::= type-expr gap id | type-specifiers pointer id
+typed-poly-id ::= type-expr gap poly-id | type-specifiers pointer poly-id
+poly-id ::= qualified-id (label-arguments type-arguments? | type-arguments label-arguments?)?
+ident ::= qualified-id (label-arguments type-arguments? | type-arguments label-arguments?)?
+qualified-id ::= "\\"? raw-id ("::" raw-id)* ws
+logic-reference ::= (
+    "\\" raw-id ws (label-arguments type-arguments? | type-arguments label-arguments?)? (lparen
+    expr-list? rparen)?
+)
+label-arguments ::= lbrace id-list rbrace
+type-arguments ::= "<" ws type-list ">" ws
+type-list ::= type-expr (comma type-expr)*
+
+# Terms/predicates share an expression syntax; their sorts are checked later.
+# Binding and naming have the lowest precedence; no left recursion.
+expr ::= binding | named-expr | conditional
+binding ::= (
+    (( "\\forall" | "\\exists" | "\\lambda" ) gap | ( "∀" | "∃" ) ws) binders semi expr | "\\let"
+    ws let-pattern equals expr semi expr
+)
+let-pattern ::= id | lparen id comma id (comma id)* rparen
+named-expr ::= (id | string) colon expr
+binders ::= binder (comma binder)*
+binder ::= type-name gap variable-ident (comma variable-ident)*
+variable-ident ::= star variable-ident | (id | lparen variable-ident rparen) (lbracket rbracket)*
+conditional ::= equivalence (question expr colon expr)?
+equivalence ::= implication (("<==>" | "⇔") ws implication)*
+implication ::= logical-or (("==>" | "⇒") ws expr)?
+logical-or ::= logical-xor (("||" | "∨") ws logical-xor)*
+logical-xor ::= logical-and (("^^" | "⊻") ws logical-and)*
+logical-and ::= bit-equivalence (("&&" | "∧") ws bit-equivalence)*
+bit-equivalence ::= bit-implication ("<-->" ws bit-implication)*
+bit-implication ::= bit-or ("-->" ws bit-implication)?
+bit-or ::= bit-xor (bar bit-xor)*
+bit-xor ::= repetition ("^" ws repetition)*
+repetition ::= bit-and ("*^" ws bit-and)*
+bit-and ::= equality ("&" ws equality)*
+equality ::= relation (("==" | "!=" | "≡" | "≢") ws relation)*
+relation ::= range (("<=" | ">=" | "<" | ">" | "≤" | "≥" | "\\in" | "∈") ws range)*
+range ::= shift (".." ws shift?)? | ".." ws shift?
+shift ::= additive (("<<" | ">>") ws additive)*
+additive ::= multiplicative (("+" | "-") ws multiplicative)*
+multiplicative ::= unary ((star | ("/" | "%") ws) unary)*
+unary ::= (
+    (( "+" | "-" | "−" | "!" | "¬" | "~" | "&" ) ws | star) unary | lparen type-expr rparen unary |
+    "sizeof" ws lparen (type-expr | expr) rparen | ( "alignof" | "_Alignof" ) ws lparen type-expr
+    rparen | postfix
+)
+postfix ::= primary postfix-suffix*
+postfix-suffix ::= lbracket expr rbracket | dot id | arrow id | lparen expr-list? rparen
+primary ::= (
+    literal | typed-builtin | ident | lparen expr (comma expr)* rparen | set-or-update | record |
+    list | match
+)
+typed-builtin ::= ("\\type" | "\\sizeof") ws lparen type-expr rparen | "π" ws
+expr-list ::= expr (comma expr)*
+set-or-update ::= (
+    lbrace (expr (comma expr)* | expr bar binders (semi expr)? | expr "\\with" ws update-designator
+    equals expr)? rbrace
+)
+update-designator ::= (dot id | lbracket expr rbracket)+
+record ::= lbrace dot id equals expr ((semi | comma) dot id equals expr)* (semi | comma)? rbrace
+list ::= "[|" ws expr-list? "|]" ws
+match ::= "\\match" ws expr lbrace match-case+ rbrace
+match-case ::= "case" ws pattern colon expr
+pattern ::= pattern-binding (bar pattern-binding)*
+pattern-binding ::= pattern-primary ("as" ws id)?
+pattern-primary ::= (
+    qualified-id (lparen pattern (comma pattern)* rparen)? | literal | lparen pattern (comma
+    pattern)* rparen | lbrace (dot id equals pattern)* rbrace
+)
+
+# C and logic type syntax. Name/type ambiguities require the host symbol table.
+type-name ::= type-specifiers
+type-expr ::= type-atom abstract-declarator? (arrow type-expr)?
+type-atom ::= type-specifiers | lparen type-list? rparen
+type-specifiers ::= (
+    (type-qualifier gap)* (tagged-type | qualified-id type-arguments? | "ℤ" | "ℝ" | "𝔹" ) (gap
+    type-word)* ws
+)
+type-word ::= (
+    "void" | "char" | "short" | "int" | "long" | "float" | "double" | "signed" | "unsigned" |
+    "_Bool" | "_Complex" | "_Imaginary" | type-qualifier
+)
+tagged-type ::= ("struct" | "union" | "enum") ws id
+type-qualifier ::= "const" | "volatile" | "restrict" | "_Atomic" | "\\ghost"
+abstract-declarator ::= pointer direct-abstract? | direct-abstract
+pointer ::= (star (type-qualifier gap)*)+
+direct-abstract ::= (lparen abstract-declarator rparen) abstract-suffix* | abstract-suffix+
+abstract-suffix ::= lbracket expr? rbracket | lparen c-parameter-list? rparen
+
+# Ghost C: declarations, definitions and statements, with /@ ... @/ annotations.
+# C identifiers and typedef names are resolved contextually by Frama-C.
+ghost ::= (
+    "ghost" ws (ghost-item+ | "else" ws c-statement ghost-item* | lparen c-parameter-list rparen |
+    lparen c-argument-list rparen)
+)
+ghost-item ::= c-declaration | c-function | c-statement | ghost-annotation
+ghost-annotation ::= "/@" ws non-ghost-annotation? "@/" ws
+non-ghost-annotation ::= (
+    contract | loop-annotation | assertion | general-invariant | global-declaration+
+)
+c-function ::= c-specifiers gap c-declarator c-declaration* c-compound
+c-declaration ::= (
+    c-specifiers (gap c-init-declarator-list | pointer c-init-declarator-list)? semi |
+    c-static-assert
+)
+c-specifiers ::= (c-storage | c-function-specifier | c-alignment)* c-type
+c-alignment ::= "_Alignas" ws lparen (type-expr | c-conditional) rparen
+c-storage ::= ("typedef" | "extern" | "static" | "_Thread_local" | "auto" | "register") ws
+c-function-specifier ::= ("inline" | "_Noreturn") ws
+c-type-qualifier ::= type-qualifier ws
+c-type ::= type-specifiers | c-struct | c-enum | "_Atomic" ws lparen type-expr rparen
+c-struct ::= ("struct" | "union") ws id? lbrace c-field+ rbrace
+c-field ::= (
+    c-specifiers (gap c-field-declarator | pointer c-field-declarator) (comma c-field-declarator)*
+    semi | c-static-assert | ghost-annotation
+)
+c-field-declarator ::= c-declarator (colon c-conditional)? | colon c-conditional
+c-enum ::= "enum" ws id? lbrace c-enumerator (comma c-enumerator)* comma? rbrace
+c-enumerator ::= id (equals c-conditional)?
+c-static-assert ::= "_Static_assert" ws lparen c-conditional comma string rparen semi
+c-init-declarator-list ::= c-init-declarator (comma c-init-declarator)*
+c-init-declarator ::= c-declarator (equals c-initializer)?
+c-declarator ::= pointer? c-direct-declarator
+c-direct-declarator ::= (id | lparen c-declarator rparen) c-declarator-suffix*
+c-declarator-suffix ::= (
+    lbracket c-type-qualifier* c-assignment? rbracket | lbracket "static" ws c-type-qualifier*
+    c-assignment rbracket | lbracket c-type-qualifier+ "static" ws c-assignment rbracket | lbracket
+    star rbracket | lparen (c-parameter-list | id-list)? rparen
+)
+c-parameter-list ::= c-parameter (comma c-parameter)* (comma "..." ws)?
+c-parameter ::= c-specifiers (gap c-declarator | pointer c-direct-declarator | abstract-declarator)?
+c-initializer ::= c-assignment | lbrace c-initializer-item (comma c-initializer-item)* comma? rbrace
+c-initializer-item ::= (c-designator+ equals)? c-initializer
+c-designator ::= lbracket c-conditional rbracket | dot id
+c-compound ::= lbrace ghost-item* rbrace
+c-statement ::= c-compound | c-labeled | c-selection | c-iteration | c-jump | c-expr? semi
+c-labeled ::= (
+    id colon c-statement | "case" ws c-conditional colon c-statement | "default" ws colon
+    c-statement
+)
+c-selection ::= (
+    "if" ws lparen c-expr rparen c-statement ( "else" ws c-statement)? | "switch" ws lparen c-expr
+    rparen c-statement
+)
+c-iteration ::= (
+    "while" ws lparen c-expr rparen c-statement | "do" ws c-statement "while" ws lparen c-expr
+    rparen semi | "for" ws lparen (c-declaration | c-expr? semi) c-expr? semi c-expr? rparen
+    c-statement
+)
+c-jump ::= "goto" ws id semi | ("continue" | "break") ws semi | "return" ws c-expr? semi
+c-expr ::= c-assignment (comma c-assignment)*
+c-assignment ::= c-unary c-assignment-op c-assignment | c-conditional
+c-assignment-op ::= ("=" | "*=" | "/=" | "%=" | "+=" | "-=" | "<<=" | ">>=" | "&=" | "^=" | "|=") ws
+c-conditional ::= c-or (question c-expr colon c-conditional)?
+c-or ::= c-and ("||" ws c-and)*
+c-and ::= c-bit-or ("&&" ws c-bit-or)*
+c-bit-or ::= c-bit-xor (bar c-bit-xor)*
+c-bit-xor ::= c-bit-and ("^" ws c-bit-and)*
+c-bit-and ::= c-equality ("&" ws c-equality)*
+c-equality ::= c-relation (("==" | "!=") ws c-relation)*
+c-relation ::= c-shift (("<" | ">" | "<=" | ">=") ws c-shift)*
+c-shift ::= c-additive (("<<" | ">>") ws c-additive)*
+c-additive ::= c-multiplicative (("+" | "-") ws c-multiplicative)*
+c-multiplicative ::= c-cast ((star | ("/" | "%") ws) c-cast)*
+c-cast ::= lparen type-expr rparen c-cast | c-unary
+c-unary ::= (
+    ( "++" | "--" ) ws c-unary | (( "&" | "+" | "-" | "~" | "!" ) ws | star) c-cast | "sizeof" ws
+    (c-unary | lparen type-expr rparen) | ( "_Alignof" | "alignof" ) ws lparen type-expr rparen |
+    c-postfix
+)
+c-postfix ::= c-primary c-postfix-suffix*
+c-primary ::= (
+    id | literal | lparen c-expr rparen | lparen type-expr rparen lbrace c-initializer-item (comma
+    c-initializer-item)* comma? rbrace | "_Generic" ws lparen c-assignment comma
+    c-generic-association (comma c-generic-association)* rparen | logic-reference
+)
+c-generic-association ::= (type-expr | "default" ws) colon c-assignment
+c-postfix-suffix ::= (
+    lbracket c-expr rbracket | lparen c-argument-list? rparen | dot id | arrow id | ( "++" | "--" )
+    ws
+)
+c-argument-list ::= c-assignment (comma c-assignment)*
+
+# Whitespace/comments never emit a closing delimiter.
+space ::= [ \t\n\r\x0c\x0b@]
+ws ::= (space | "//@" | line-comment)*
+gap ::= space+ ws
+line-comment ::= "//" comment-start ("\r\n" | "\r" | "\n")
+tail-comment ::= "//" comment-start
+comment-start ::= [^*@\r\n] comment-text | "*" comment-star | ""
+comment-text ::= [^*\r\n]* ("*" comment-star)?
+comment-star ::= "*" comment-star | [^*/\r\n] comment-text | ""
+raw-id ::= [a-zA-Z_] [a-zA-Z_0-9]*
+id ::= raw-id ws
+id-list ::= id (comma id)*
+literal ::= number | string | character
+number ::= (hex-real | decimal-real | integer-literal) ws
+integer-literal ::= ("0" [xX] hex+ | "0" [0-7]* | [1-9] [0-9]*) integer-suffix?
+integer-suffix ::= [uU] ([lL] | "ll" | "LL")? | ([lL] | "ll" | "LL") [uU]?
+decimal-real ::= ([0-9]+ "." [0-9]* | "." [0-9]+) exponent? [fFlL]? | [0-9]+ exponent [fFlL]?
+exponent ::= [eE] [+-]? [0-9]+
+hex-real ::= "0" [xX] (hex+ ("." hex*)? | "." hex+) [pP] [+-]? [0-9]+ [fFlL]?
+hex ::= [0-9a-fA-F]
+# The two states in each quoted literal exclude literal */ locally.
+string ::= (("u8" | "u" | "U" | "L")? "\"" string-text ws)+
+string-text ::= [^"\\*\n\r]* ("\"" | escape string-text | "*" string-star)
+string-star ::= "\"" | "*" string-star | escape string-text | [^"\\*/\n\r] string-text
+character ::= ("u" | "U" | "L")? "'" (character-char character-rest | "*" character-star) ws
+character-char ::= [^'\\*\n\r] | escape
+character-star ::= "'" | "*" character-star | escape character-rest | [^'\\*/\n\r] character-rest
+character-rest ::= [^'\\*\n\r]* ("'" | escape character-rest | "*" character-star)
+escape ::= (
+    "\\" ( [abfnrtv\\'"?] | [0-7] [0-7] ? [0-7] ? | "x" hex+ | "u" hex hex hex hex | "U" hex hex
+    hex hex hex hex hex hex | "\n" | "\r\n" )
+)
+lparen ::= "(" ws
+rparen ::= ")" ws
+lbracket ::= "[" ws
+rbracket ::= "]" ws
+lbrace ::= "{" ws
+rbrace ::= "}" ws
+comma ::= "," ws
+semi ::= ";" ws
+colon ::= ":" ws
+dot ::= "." ws
+arrow ::= "->" ws
+equals ::= "=" ws
+bar ::= "|" ws
+star ::= "*" (space+ ws)?
+question ::= "?" ws
